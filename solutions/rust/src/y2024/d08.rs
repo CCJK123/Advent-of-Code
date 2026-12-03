@@ -1,7 +1,6 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     error::Error,
-    usize,
 };
 
 use itertools::Itertools;
