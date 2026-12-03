@@ -26,5 +26,24 @@ pub fn run(input: &str) -> Result<Vec<String>, Box<dyn Error>> {
     }
     outputs.push(count);
 
+    // Part 2
+    let mut count = 0;
+    for square_size in 1..grid_size {
+        for i in 0..(grid_size - square_size) {
+            for j in 0..(grid_size - square_size) {
+                for offset in 0..square_size {
+                    if grid[i][j + offset] == '#'
+                        && grid[i + square_size - offset][j] == '#'
+                        && grid[i + offset][j + square_size] == '#'
+                        && grid[i + square_size][j + square_size - offset] == '#'
+                    {
+                        count += 1;
+                    }
+                }
+            }
+        }
+    }
+    outputs.push(count);
+
     Ok(outputs.iter().map(|s| s.to_string()).collect())
 }
