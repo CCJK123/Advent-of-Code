@@ -1,6 +1,7 @@
 mod utils;
 mod y2024;
 mod y2025;
+mod y2026;
 
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
@@ -11,7 +12,7 @@ use crate::utils::{prompt, yn_prompt};
 
 fn main() {
     // Get puzzle solution to run
-    let year = "2025";
+    let year = "2026";
     let day = prompt("Run which day's code? (1-25): ")
         .expect("Failed to get user input")
         .parse::<u8>()
@@ -72,6 +73,7 @@ fn main() {
         ["2025", "08"] => y2025::d08::run(&input),
         ["2025", "09"] => y2025::d09::run(&input),
         ["2025", "10"] => y2025::d10::run(&input),
+        ["2026", "01"] => y2026::d01::run(&input),
         _ => {
             if yn_prompt(
                 "Module containing puzzle solution might not exist. Create from template? [Y/n]: ",
