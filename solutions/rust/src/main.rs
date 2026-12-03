@@ -123,15 +123,12 @@ fn main() {
                     &format!("        [\"{year}\", \"{day}\"] => y{year}::d{day}::run(&input),\n"),
                 ];
                 // Add module definition of year module if it doesn't exist
-                if !main_file_old.contains(code_to_add[0]) {
+                if !main_file_old.lines().any(|line| line == code_to_add[0].trim_end_matches('\n')) {
                     main_file_new += code_to_add[0]
                 }
                 // Add match arm to run puzzle solution for given year and day if it doesn't exist
                 let mut is_within_match = false;
                 for line in main_file_old.lines() {
-                    if line == code_to_add[0].trim_end_matches("\n") {
-                        continue;
-                    };
                     if line == "    let outputs = match [year, day] {" {
                         is_within_match = true;
                     } else if is_within_match
