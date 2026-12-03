@@ -74,6 +74,7 @@ fn main() {
         ["2025", "09"] => y2025::d09::run(&input),
         ["2025", "10"] => y2025::d10::run(&input),
         ["2026", "01"] => y2026::d01::run(&input),
+        ["2026", "02"] => y2026::d02::run(&input),
         _ => {
             if yn_prompt(
                 "Module containing puzzle solution might not exist. Create from template? [Y/n]: ",
