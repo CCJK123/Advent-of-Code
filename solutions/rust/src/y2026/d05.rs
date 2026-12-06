@@ -1,5 +1,5 @@
 use regex::Regex;
-use std::error::Error;
+use std::{collections::HashSet, error::Error};
 
 pub fn run(input: &str) -> Result<Vec<String>, Box<dyn Error>> {
     // Initial setup
@@ -35,33 +35,30 @@ pub fn run(input: &str) -> Result<Vec<String>, Box<dyn Error>> {
         .collect::<Vec<_>>();
 
     // Part 1
-    let mut numbers = vec![0];
+    let mut numbers = HashSet::from([0]);
     for _pass in 0..3 {
         for number in numbers.clone().iter() {
             for step in steps.iter() {
                 let new_number = apply_step(number, step);
-                if !numbers.contains(&new_number) {
-                    numbers.push(new_number);
-                };
+                numbers.insert(new_number);
             }
         }
     }
     outputs.push(numbers.iter().sum::<u32>());
 
     // Part 2
-    let mut unchecked_numbers = vec![0];
-    let mut checked_numbers = vec![];
+    let mut unchecked_numbers = HashSet::from([0]);
+    let mut checked_numbers = HashSet::new();
     while unchecked_numbers.len() != 0 {
-        let old_unchecked_numbers = unchecked_numbers.drain(..).collect::<Vec<_>>();
+        let old_unchecked_numbers = unchecked_numbers.drain().collect::<Vec<_>>();
         checked_numbers.extend(&old_unchecked_numbers);
         for number in old_unchecked_numbers {
             for step in steps.iter() {
                 let new_number = apply_step(&number, step);
                 if (new_number != 0 && new_number.ilog10() < 4)
                     && !checked_numbers.contains(&new_number)
-                    && !unchecked_numbers.contains(&new_number)
                 {
-                    unchecked_numbers.push(new_number);
+                    unchecked_numbers.insert(new_number);
                 };
             }
         }
