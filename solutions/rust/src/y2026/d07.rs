@@ -2,8 +2,8 @@ use std::{collections::HashMap, error::Error};
 
 use regex::Regex;
 use z3::{
-    Solver,
     ast::{Ast, Real},
+    Solver,
 };
 
 pub fn run(input: &str) -> Result<Vec<String>, Box<dyn Error>> {
