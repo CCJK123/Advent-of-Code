@@ -1,6 +1,10 @@
 use std::{collections::HashMap, error::Error};
 
 use regex::Regex;
+use z3::{
+    Solver,
+    ast::{Ast, Real},
+};
 
 pub fn run(input: &str) -> Result<Vec<String>, Box<dyn Error>> {
     // Initial setup
@@ -51,11 +55,37 @@ pub fn run(input: &str) -> Result<Vec<String>, Box<dyn Error>> {
     outputs.push(coords_string);
 
     // Part 2
-    let mut locations_cache = HashMap::new();
-    let mut instructions_mut = instructions.iter().cloned().map(Some).collect::<Vec<_>>();
-    let coords =
-        try_get_exact_via_instructions("X", &mut instructions_mut, &mut locations_cache).unwrap();
-    let coords_string = format!("{},{}", coords.0, coords.1);
+    let solver = Solver::new();
+    let var_ast = |s, xy| Real::new_const(format!("{s}_{xy}"));
+    let num_ast = |n| Real::from_rational(n as i64, 1);
+    for instruction in instructions.iter() {
+        match instruction {
+            Instruction::Exact(s, x, y) => {
+                solver.assert(var_ast(s, 'x').eq(num_ast(*x)));
+                solver.assert(var_ast(s, 'y').eq(num_ast(*y)));
+            }
+            Instruction::Relative(s1, x, y, s2) => {
+                solver.assert((var_ast(s2, 'x') + num_ast(*x)).eq(var_ast(s1, 'x')));
+                solver.assert((var_ast(s2, 'y') + num_ast(*y)).eq(var_ast(s1, 'y')));
+            }
+            Instruction::Between(s_mid, s_left, s_right) => {
+                solver.assert(
+                    ((var_ast(s_left, 'x') + var_ast(s_right, 'x')) / num_ast(2))
+                        .eq(var_ast(s_mid, 'x')),
+                );
+                solver.assert(
+                    ((var_ast(s_left, 'y') + var_ast(s_right, 'y')) / num_ast(2))
+                        .eq(var_ast(s_mid, 'y')),
+                );
+            }
+        };
+    }
+    let solutions = solver
+        .into_solutions([Real::new_const("X_x"), Real::new_const("X_y")], false)
+        .collect::<Vec<_>>();
+    assert!(solutions.len() == 1);
+    let coords = solutions[0].each_ref().map(|n| n.to_int().simplify());
+    let coords_string = format!("{},{}", coords[0], coords[1]);
     outputs.push(coords_string);
 
     Ok(outputs.iter().map(|s| s.to_string()).collect())
@@ -97,85 +127,8 @@ impl Location {
     }
 }
 
-#[derive(Clone)]
 enum Instruction {
     Exact(String, i32, i32),
     Relative(String, i32, i32, String),
     Between(String, String, String),
-}
-
-fn try_get_exact_via_instructions(
-    target: &str,
-    instructions: &mut Vec<Option<Instruction>>,
-    locations_cache: &mut HashMap<String, (i32, i32)>,
-) -> Option<(i32, i32)> {
-    if let Some(coords) = locations_cache.get(target) {
-        return Some(*coords);
-    }
-    for instruction_index in 0..instructions.len() {
-        // Filter out irrelevant instructions
-        if !match &instructions[instruction_index] {
-            Some(Instruction::Exact(s, ..)) => s == target,
-            Some(Instruction::Relative(s1, .., s2)) => s1 == target || s2 == target,
-            Some(Instruction::Between(s1, s2, s3)) => s1 == target || s2 == target || s3 == target,
-            None => false,
-        } {
-            continue;
-        }
-        // Try out relevant instructions
-        let instruction_to_try = instructions[instruction_index].take().unwrap();
-        if let Some(coords) = match &instruction_to_try {
-            Instruction::Exact(_, x, y) => Some((*x, *y)),
-            Instruction::Relative(s1, x_offset, y_offset, s2) => {
-                if s1 == target
-                    && let Some((x, y)) =
-                        try_get_exact_via_instructions(&s2, instructions, locations_cache)
-                {
-                    Some((x + x_offset, y + y_offset))
-                } else if s2 == target
-                    && let Some((x, y)) =
-                        try_get_exact_via_instructions(&s1, instructions, locations_cache)
-                {
-                    Some((x - x_offset, y - y_offset))
-                } else {
-                    None
-                }
-            }
-            Instruction::Between(s_mid, s_left, s_right) => {
-                if s_mid == target
-                    && let Some((x_left, y_left)) =
-                        try_get_exact_via_instructions(&s_left, instructions, locations_cache)
-                    && let Some((x_right, y_right)) =
-                        try_get_exact_via_instructions(&s_right, instructions, locations_cache)
-                {
-                    Some(((x_left + x_right) / 2, (y_left + y_right) / 2))
-                } else if s_left == target
-                    && let Some((x_mid, y_mid)) =
-                        try_get_exact_via_instructions(&s_mid, instructions, locations_cache)
-                    && let Some((x_right, y_right)) =
-                        try_get_exact_via_instructions(&s_right, instructions, locations_cache)
-                {
-                    Some((
-                        x_right + 2 * (x_mid - x_right),
-                        y_right + 2 * (y_mid - y_right),
-                    ))
-                } else if s_right == target
-                    && let Some((x_mid, y_mid)) =
-                        try_get_exact_via_instructions(&s_mid, instructions, locations_cache)
-                    && let Some((x_left, y_left)) =
-                        try_get_exact_via_instructions(&s_left, instructions, locations_cache)
-                {
-                    Some((x_left + 2 * (x_mid - x_left), y_left + 2 * (y_mid - y_left)))
-                } else {
-                    None
-                }
-            }
-        } {
-            locations_cache.insert(target.to_owned(), coords);
-            return Some(coords);
-        } else {
-            instructions[instruction_index] = Some(instruction_to_try);
-        }
-    }
-    None
 }
