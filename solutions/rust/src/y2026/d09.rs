@@ -146,27 +146,18 @@ pub fn run(input: &str) -> Result<Vec<String>, Box<dyn Error>> {
         }
     }
     // Calculate print duration
-    let print_duration = (0..grid.len())
-        .cartesian_product(0..grid.len())
-        .map(|(x, y)| {
-            (1 + x + y * 1000)
-                * match grid_mut[x][y] {
-                    Some(Trace::NS) => 2,
-                    Some(Trace::EW) => 3,
-                    Some(Trace::SE) => 5,
-                    Some(Trace::SW) => 7,
-                    Some(Trace::NE) => 11,
-                    Some(Trace::NW) => 13,
-                    _ => 0,
-                }
-        })
-        .sum::<usize>();
+    let print_duration = get_print_duration(&grid_mut);
+    outputs.push(print_duration);
+
+    // Part 2
+    traverse_grid(Dir::West, (0, 1), &mut grid_mut, &mut fixed_edges);
+    let print_duration = get_print_duration(&grid_mut);
     outputs.push(print_duration);
 
     Ok(outputs.iter().map(|s| s.to_string()).collect())
 }
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 enum Trace {
     Damaged, // .
     NS,      // |
@@ -198,6 +189,19 @@ fn set_nsew(
     ] = nsew.map(|b| Some(b));
 }
 
+fn set_nsew_opt(
+    _coords @ (i, j): (usize, usize),
+    nsew: [Option<bool>; 4],
+    fixed_edges: &mut Vec<Vec<EdgePair>>,
+) {
+    [
+        fixed_edges[i][j].top,
+        fixed_edges[i + 1][j].top,
+        fixed_edges[i][j + 1].left,
+        fixed_edges[i][j].left,
+    ] = nsew;
+}
+
 fn get_nsew(
     _coords @ (i, j): (usize, usize),
     fixed_edges: &Vec<Vec<EdgePair>>,
@@ -208,4 +212,140 @@ fn get_nsew(
         fixed_edges[i][j + 1].left,
         fixed_edges[i][j].left,
     ]
+}
+
+fn get_print_duration(grid: &Vec<Vec<Option<Trace>>>) -> usize {
+    (0..grid.len())
+        .cartesian_product(0..grid.len())
+        .map(|(x, y)| {
+            (1 + x + y * 1000)
+                * match grid[x][y] {
+                    Some(Trace::NS) => 2,
+                    Some(Trace::EW) => 3,
+                    Some(Trace::SE) => 5,
+                    Some(Trace::SW) => 7,
+                    Some(Trace::NE) => 11,
+                    Some(Trace::NW) => 13,
+                    _ => 0,
+                }
+        })
+        .sum::<usize>()
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Dir {
+    North,
+    South,
+    East,
+    West,
+}
+
+impl Dir {
+    fn shift(&self, _coords @ (x, y): (usize, usize)) -> (usize, usize) {
+        match &self {
+            Dir::North => (x - 1, y),
+            Dir::South => (x + 1, y),
+            Dir::East => (x, y + 1),
+            Dir::West => (x, y - 1),
+        }
+    }
+    fn inverse(&self) -> Dir {
+        match &self {
+            Dir::North => Dir::South,
+            Dir::South => Dir::North,
+            Dir::East => Dir::West,
+            Dir::West => Dir::East,
+        }
+    }
+}
+
+impl TryFrom<usize> for Dir {
+    type Error = ();
+    fn try_from(x: usize) -> Result<Self, Self::Error> {
+        match x {
+            0 => Ok(Self::North),
+            1 => Ok(Self::South),
+            2 => Ok(Self::East),
+            3 => Ok(Self::West),
+            _ => Err(()),
+        }
+    }
+}
+
+fn traverse_grid(
+    previous: Dir,
+    coords @ (x, y): (usize, usize),
+    grid: &mut Vec<Vec<Option<Trace>>>,
+    fixed_edges: &mut Vec<Vec<EdgePair>>,
+) -> bool {
+    // Loop achieved, check if it spans whole grid
+    if coords == (1, 0) {
+        return grid.iter().flatten().all(|&x| x != Some(Trace::Damaged));
+    }
+    // Get possible directions to traverse
+    let mut directions = Vec::new();
+    let nsew = get_nsew(coords, fixed_edges);
+    if let Some(i) = nsew
+        .iter()
+        .enumerate()
+        .position(|(i, &x)| x == Some(true) && Dir::try_from(i).unwrap() != previous)
+    {
+        // One other fixed connection exists already, direction/trace is forced
+        directions.push(Dir::try_from(i).unwrap());
+    } else {
+        // No fixed connections, add all possible connections
+        if previous != Dir::North && nsew[0] == None {
+            directions.push(Dir::North);
+        }
+        if previous != Dir::South && nsew[1] == None {
+            directions.push(Dir::South);
+        }
+        if previous != Dir::East && nsew[2] == None {
+            directions.push(Dir::East);
+        }
+        if previous != Dir::West && nsew[3] == None {
+            directions.push(Dir::West);
+        }
+    }
+    // Determine which traversal direction works
+    for direction in directions {
+        // Set current grid cell assuming given direction
+        let mut direction_pair = [&previous, &direction];
+        direction_pair.sort();
+        let old_grid = grid[x][y];
+        let new_trace = match direction_pair {
+            [Dir::North, Dir::South] => Trace::NS,
+            [Dir::North, Dir::East] => Trace::NE,
+            [Dir::North, Dir::West] => Trace::NW,
+            [Dir::South, Dir::East] => Trace::SE,
+            [Dir::South, Dir::West] => Trace::SW,
+            [Dir::East, Dir::West] => Trace::EW,
+            _ => panic!(),
+        };
+        let old_nsew = get_nsew(coords, fixed_edges);
+        let new_nsew = match new_trace {
+            Trace::NS => [true, true, false, false],
+            Trace::EW => [false, false, true, true],
+            Trace::SE => [false, true, true, false],
+            Trace::SW => [false, true, false, true],
+            Trace::NE => [true, false, true, false],
+            Trace::NW => [true, false, false, true],
+            _ => panic!(),
+        };
+        grid[x][y] = Some(new_trace);
+        set_nsew(coords, new_nsew, fixed_edges);
+        // Attempt to traverse in given direction
+        let new_coords = direction.shift(coords);
+        let success = traverse_grid(direction.inverse(), new_coords, grid, fixed_edges);
+        if success {
+            // Found loop
+            return true;
+        } else {
+            // Attempted direction didn't result in loop, revert changes
+            grid[x][y] = old_grid;
+            set_nsew_opt(coords, old_nsew, fixed_edges);
+        }
+    }
+    // All attempted traversal directions failed, backtrack to try alternate direction
+    false
 }
