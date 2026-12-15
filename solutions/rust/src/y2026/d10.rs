@@ -1,5 +1,5 @@
 use std::{
-    collections::{BinaryHeap, HashMap, HashSet},
+    collections::{BinaryHeap, HashSet},
     error::Error,
 };
 
@@ -96,21 +96,20 @@ pub fn run(input: &str) -> Result<Vec<String>, Box<dyn Error>> {
     let mut score = 1;
     for subregion in regions.iter() {
         // Do A* search on collective state instead of individual tile coords
-        let mut heuristic_cache = vec![HashMap::<(_, _), _>::new(); subregion.len()];
+        let mut heuristic_cache =
+            vec![vec![vec![usize::MAX; subregion[0].len()]; subregion[0].len()]; subregion.len()];
         for (i, grid) in subregion.iter().enumerate() {
             // Precompute exact distances to shelter via flood fill
             let mut steps = 0;
-            let mut visited = HashSet::new();
             let mut current_coords_vec = vec![(subregion[0].len() - 1, subregion[0].len() - 1)];
             while current_coords_vec.len() != 0 {
                 let mut next_coords_vec = vec![];
-                for &coords in current_coords_vec.iter() {
-                    visited.insert(coords);
-                    heuristic_cache[i].insert(coords, steps);
+                for &coords @ (x, y) in current_coords_vec.iter() {
+                    heuristic_cache[i][x][y] = steps;
                     let neighbour_candidates = [Dir::Up, Dir::Down, Dir::Left, Dir::Right]
                         .map(|dir| dir.shift(coords, grid));
-                    for neighbour_coords in neighbour_candidates {
-                        if !visited.contains(&neighbour_coords)
+                    for neighbour_coords @ (nx, ny) in neighbour_candidates {
+                        if heuristic_cache[i][nx][ny] == usize::MAX
                             && !next_coords_vec.contains(&neighbour_coords)
                         {
                             next_coords_vec.push(neighbour_coords);
@@ -125,7 +124,7 @@ pub fn run(input: &str) -> Result<Vec<String>, Box<dyn Error>> {
             coords_vec
                 .iter()
                 .enumerate()
-                .map(|(i, coords)| heuristic_cache[i][coords])
+                .map(|(i, &(x, y))| heuristic_cache[i][x][y])
                 // Can't use .sum() cos it'll become an optimistic heuristic (i.e. can potentially reach goal
                 // in less steps than the heuristic predicts), which can then result in a non-optimal solutions
                 .max()
