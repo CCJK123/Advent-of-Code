@@ -84,10 +84,64 @@ pub fn run(input: &str) -> Result<Vec<String>, Box<dyn Error>> {
                 visited.insert(coords);
                 if get_heuristic(coords) == 0 {
                     steps += distance;
+                    break;
                 }
             }
         }
         score *= steps;
+    }
+    outputs.push(score);
+
+    // Part 2
+    let mut score = 1;
+    for subregion in regions.iter() {
+        // Do A* search on collective state instead of individual tile coords
+        let get_heuristic = |coords_vec: &Vec<(usize, usize)>| {
+            coords_vec
+                .iter()
+                .map(|(x, y)| subregion[0].len() * 2 - x - y - 2)
+                .max() // Can't use sum cos it'll result in the heuristic having too much weight, which then can result in non-optimal solutions
+                .unwrap()
+        };
+        let mut visited = HashSet::new();
+        let mut priority_queue = BinaryHeap::from([StatePriority {
+            priority: get_heuristic(&vec![(0, 0); subregion.len()]),
+            steps: 0,
+            coords_vec: vec![(0, 0); subregion.len()],
+        }]);
+        while let Some(StatePriority {
+            priority: _,
+            steps,
+            coords_vec,
+        }) = priority_queue.pop()
+        {
+            if visited.contains(&coords_vec) {
+                continue;
+            }
+            let next_states = [Dir::Up, Dir::Down, Dir::Left, Dir::Right]
+                .map(|dir| {
+                    coords_vec
+                        .iter()
+                        .enumerate()
+                        .map(|(i, &coords)| dir.shift(coords, &subregion[i]))
+                        .collect::<Vec<_>>()
+                })
+                .into_iter()
+                .filter(|v| *v != coords_vec)
+                .collect::<Vec<_>>();
+            for new_coords_vec in next_states {
+                priority_queue.push(StatePriority {
+                    priority: steps + get_heuristic(&new_coords_vec),
+                    steps: steps + 1,
+                    coords_vec: new_coords_vec,
+                });
+            }
+            if get_heuristic(&coords_vec) == 0 {
+                score *= steps;
+                break;
+            }
+            visited.insert(coords_vec);
+        }
     }
     outputs.push(score);
 
@@ -122,5 +176,49 @@ impl Ord for TilePriority {
 impl PartialOrd for TilePriority {
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
         Some(self.cmp(other))
+    }
+}
+
+#[derive(PartialEq, Eq)]
+struct StatePriority {
+    priority: usize,
+    steps: usize,
+    coords_vec: Vec<(usize, usize)>,
+}
+
+impl Ord for StatePriority {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.priority.cmp(&other.priority).reverse()
+    }
+}
+
+impl PartialOrd for StatePriority {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+#[derive(Debug)]
+enum Dir {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+impl Dir {
+    fn shift(&self, coords @ (x, y): (usize, usize), grid: &Vec<Vec<Tile>>) -> (usize, usize) {
+        match &self {
+            Dir::Up => (x > 0 && grid[x - 1][y] != Tile::Crystal).then(|| (x - 1, y)),
+            Dir::Down => {
+                (x < grid.len() - 1 && grid[x + 1][y] != Tile::Crystal).then(|| (x + 1, y))
+            }
+            Dir::Left => (y > 0 && grid[x][y - 1] != Tile::Crystal).then(|| (x, y - 1)),
+            Dir::Right => {
+                (y < grid.len() - 1 && grid[x][y + 1] != Tile::Crystal).then(|| (x, y + 1))
+            }
+        }
+        .or(Some(coords))
+        .unwrap()
     }
 }
